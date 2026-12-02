@@ -61,7 +61,9 @@ public final class ContaDtos {
             LocalDateTime dataFechamento,
             List<PagamentoResponse> pagamentos,
             BigDecimal totalPago,
-            BigDecimal saldoRestante) {
+            BigDecimal saldoRestante,
+            /** Credito pre-pago disponivel do cliente (conta de membro); null sem cliente. */
+            BigDecimal clienteSaldo) {
     }
 
     public record PagamentoRequest(
@@ -77,11 +79,13 @@ public final class ContaDtos {
 
     /**
      * Venda direta (balcao): itens + pagamento(s) numa unica operacao. Os pagamentos devem somar
-     * exatamente o total (troco de dinheiro e calculado na tela).
+     * exatamente o total (troco de dinheiro e calculado na tela). clienteId (opcional) vincula a venda a um
+     * membro — obrigatorio para pagar com SALDO.
      */
     public record VendaDiretaRequest(
             @jakarta.validation.constraints.NotEmpty @Size(max = 100) @jakarta.validation.Valid List<ItemVendaRequest> itens,
-            @Size(max = 10) @jakarta.validation.Valid List<PagamentoRequest> pagamentos) {
+            @Size(max = 10) @jakarta.validation.Valid List<PagamentoRequest> pagamentos,
+            Long clienteId) {
     }
 
     public record PagamentoResponse(Long id, BigDecimal valorPago, MetodoPagamento metodo, LocalDateTime dataPagamento) {

@@ -24,7 +24,9 @@ foi aberto antes da instalação do JDK. Pare o `spring-boot:run` antes de `mvnw
 - Banco local: PostgreSQL 17 (serviço `postgresql-x64-17`), banco `vikings_bar`, `postgres`/`postgres`. Variáveis de
   ambiente (`DB_URL`, `JWT_SECRET`, `ADMIN_SENHA`…) estão listadas no README. Na primeira subida é criado o admin
   `admin`/`admin123` (`config/AdminInicialRunner`).
-- Esquema via `ddl-auto: update` — **não há migrações**; colunas novas aparecem ao reiniciar a aplicação.
+- Esquema via `ddl-auto: update` — **não há migrações**; colunas novas aparecem ao reiniciar a aplicação. O `update`
+  não recria o `CHECK` de colunas enum: ao incluir um valor num enum já persistido, registre a coluna em
+  `config/EsquemaEnumRunner` (refaz a constraint no PostgreSQL na subida).
 - Testes são `@SpringBootTest` + MockMvc contra a API real. Todas as classes compartilham o **mesmo contexto/H2**:
   use nomes únicos (sufixo UUID) e, em relatórios, compare **diferenças** antes/depois, nunca valores absolutos.
 
@@ -65,8 +67,13 @@ Carregar a entidade do insumo antes do `FOR UPDATE` deixa estado desatualizado n
 - **Venda direta** (`ContaService.vendaDireta`, `POST /api/contas/venda-direta`): cria, lança, fecha e recebe numa
   transação. Como envolve vários produtos, bloqueia **antes** todos os insumos envolvidos em ordem de id e só depois
   chama `lancarItem` (o mesmo método usado por `adicionarItem`).
+- **Saldo do membro** (`cliente/SaldoService`): `cliente_membro.saldo_conta` é crédito pré-pago. Recarga, pagamento
+  com `MetodoPagamento.SALDO` e estornos bloqueiam o cliente com `em.refresh(c, PESSIMISTIC_WRITE)` (relê mesmo se já
+  estava carregado) e gravam `MovimentoSaldo`. Ordem de locks: conta → cliente (pagamento) ou insumos → cliente
+  (venda direta); recarga só trava o cliente.
 - **Relatórios** (`relatorio/RelatorioService`): vendas por `conta.data_fechamento` (FECHADA/PAGA), perdas por
-  `data_registro`, recebimentos por `data_pagamento`; agrega no banco por conta e consolida em Java.
+  `data_registro`, recebimentos por `data_pagamento` (sem SALDO) + recargas de saldo; agrega no banco por conta e
+  consolida em Java.
 
 ### Segurança e erros
 - JWT stateless (`security/JwtAuthenticationFilter`); perfis `ROLE_ADMIN|GERENTE|CAIXA|GARCOM`. As regras por rota ficam

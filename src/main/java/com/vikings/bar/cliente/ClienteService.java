@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.vikings.bar.cliente.ClienteDtos.ClienteRequest;
 import com.vikings.bar.cliente.ClienteDtos.ClienteResponse;
 import com.vikings.bar.common.Cpf;
+import com.vikings.bar.common.Telefone;
 import com.vikings.bar.common.exception.BusinessException;
 import com.vikings.bar.common.exception.ResourceNotFoundException;
 import com.vikings.bar.conta.ContaRepository;
@@ -17,10 +18,13 @@ public class ClienteService {
 
     private final ClienteMembroRepository repository;
     private final ContaRepository contaRepository;
+    private final MovimentoSaldoRepository movimentoRepository;
 
-    public ClienteService(ClienteMembroRepository repository, ContaRepository contaRepository) {
+    public ClienteService(ClienteMembroRepository repository, ContaRepository contaRepository,
+            MovimentoSaldoRepository movimentoRepository) {
         this.repository = repository;
         this.contaRepository = contaRepository;
+        this.movimentoRepository = movimentoRepository;
     }
 
     @Transactional(readOnly = true)
@@ -60,7 +64,10 @@ public class ClienteService {
     public void excluir(Long id) {
         ClienteMembro c = buscarEntidade(id);
         if (c.getSaldoConta().signum() != 0) {
-            throw new BusinessException("Não é possível excluir um cliente com saldo em conta diferente de zero.");
+            throw new BusinessException("Não é possível excluir um cliente com saldo de crédito. Use ou estorne o saldo antes.");
+        }
+        if (movimentoRepository.existsByClienteId(id)) {
+            throw new BusinessException("Cliente possui movimentações de saldo (extrato) e não pode ser excluído.");
         }
         if (contaRepository.existsByClienteId(id)) {
             throw new BusinessException("Cliente possui contas registradas e não pode ser excluído.");
@@ -81,7 +88,12 @@ public class ClienteService {
         return Cpf.normalizar(cpf);
     }
 
+    /** Opcional; quando informado: DDD + numero (10 ou 11 digitos), gravado so com digitos. */
     private static String telefone(String tel) {
-        return tel == null || tel.isBlank() ? null : tel.trim();
+        String d = Telefone.normalizar(tel);
+        if (d != null && !Telefone.valido(d)) {
+            throw new BusinessException("Telefone inválido: informe DDD + número (10 ou 11 dígitos).");
+        }
+        return d;
     }
 }

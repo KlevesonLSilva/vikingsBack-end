@@ -44,8 +44,11 @@ Usam H2 em memória (perfil `test`); não precisam de PostgreSQL.
 ## Endpoints (Fase 2)
 | Método | Rota | Acesso |
 |---|---|---|
-| GET/POST/PUT | `/api/clientes/**` | autenticado |
+| GET/POST/PUT | `/api/clientes/**` (CPF e telefone aceitam máscara; gravados só com dígitos) | autenticado |
 | DELETE | `/api/clientes/{id}` | ADMIN, GERENTE |
+| GET | `/api/clientes/{id}/saldo/movimentos` — extrato do saldo | autenticado |
+| POST | `/api/clientes/{id}/saldo/recargas` `{valor, metodo: PIX|CARTAO|DINHEIRO}` | ADMIN, GERENTE, CAIXA |
+| POST | `/api/clientes/{id}/saldo/recargas/{movimentoId}/estorno` | ADMIN, GERENTE |
 | GET | `/api/insumos/**` | autenticado |
 | POST/PUT/DELETE | `/api/insumos/**` | ADMIN, GERENTE |
 | POST | `/api/insumos/{id}/ajuste` — ajuste manual `{novaQuantidade, motivo}` | ADMIN, GERENTE |
@@ -54,6 +57,11 @@ Usam H2 em memória (perfil `test`); não precisam de PostgreSQL.
 | POST/PUT/DELETE | `/api/produtos/**` — produto + ficha técnica no mesmo corpo | ADMIN, GERENTE |
 
 Regras:
+- Telefone é opcional; quando informado, DDD + número (10 dígitos fixo, 11 celular).
+- **Saldo do cliente (`CLIENTE_MEMBRO.saldo_conta`) = crédito pré-pago.** Recarga soma (cliente deixa dinheiro em
+  Pix/cartão/dinheiro); pagar uma conta com `metodo=SALDO` debita; estornos devolvem. Nunca fica negativo. Toda
+  alteração grava uma linha em `movimento_saldo` (complemento ao DER: tipo, valor com sinal, saldo após, forma,
+  conta, usuário). Estorno de recarga só se o crédito ainda não foi usado. Cliente com saldo ou extrato não é excluído.
 - Registrar lote **soma** ao estoque do insumo; excluir lote **subtrai** (recusado se já consumido). Linha do insumo bloqueada (`SELECT ... FOR UPDATE`).
 - Custo unitário vigente de um insumo = `custoUnitario` do **lote mais recente** (`CustoService`).
 - Custo estimado do produto = Σ (quantidade na ficha × custo vigente do insumo).
@@ -92,7 +100,7 @@ Regras:
 | POST | `/api/contas/{id}/reabrir` (só sem pagamentos) | ADMIN, GERENTE, CAIXA |
 | POST | `/api/contas/{id}/pagamentos` `{valorPago, metodo: PIX\|CARTAO\|DINHEIRO}` | ADMIN, GERENTE, CAIXA |
 | DELETE | `/api/contas/{id}/pagamentos/{pagamentoId}` (estorno) | ADMIN, GERENTE |
-| POST | `/api/contas/venda-direta` `{itens:[{produtoId, quantidade}], pagamentos:[{valorPago, metodo}]}` | ADMIN, GERENTE, CAIXA |
+| POST | `/api/contas/venda-direta` `{itens:[{produtoId, quantidade}], pagamentos:[{valorPago, metodo}], clienteId?}` | ADMIN, GERENTE, CAIXA |
 
 **Venda direta (balcão):** numa única transação cria a conta ("Venda direta"), baixa o estoque, fecha e registra
 os pagamentos, que devem somar exatamente o total. Falta de estoque ou pagamento diferente do total desfaz tudo — a
@@ -104,6 +112,9 @@ Regras:
   saldo; o novo consumo soma a esse saldo. Não é permitido remover itens deixando o total abaixo do já pago.
   Conta avulsa (mesa) só reabre sem pagamentos.
 - Pagamentos só com a conta FECHADA; aceita parciais (divisão); a soma nunca ultrapassa o total. Troco de dinheiro é calculado na tela (registra-se o valor da conta).
+- `metodo=SALDO` (crédito pré-pago) só em conta de **membro** e até o saldo disponível; na venda direta exige
+  `clienteId` (a conta é criada como MEMBRO). Estornar um pagamento com saldo devolve o crédito. `ContaResponse.clienteSaldo`
+  traz o saldo atual do cliente.
 - `CONTA.data_fechamento` é complemento ao DER (período do DRE). `ContaResponse` traz `pagamentos`, `totalPago` e `saldoRestante`.
 - Insumo: a **unidade de medida pode ser corrigida** mesmo com compras; os números registrados passam a valer na nova unidade (a tela confirma e lista os produtos afetados em `produtosQueUsam`).
 
@@ -112,7 +123,7 @@ Todos aceitam `?de=AAAA-MM-DD&ate=AAAA-MM-DD` (inclusivo; padrão: mês corrente
 
 | Rota | Retorno |
 |---|---|
-| `GET /api/relatorios/dre` | Receita bruta, CMV, perdas, lucro bruto, margem, nº de contas, itens, ticket médio, receita perdida, recebimentos por método, situação atual (contas abertas / a receber) |
+| `GET /api/relatorios/dre` | Receita bruta, CMV, perdas, lucro bruto, margem, nº de contas, itens, ticket médio, receita perdida, recebimentos por método, recargas de saldo, pago com saldo, situação atual (contas abertas / a receber / crédito dos membros) |
 | `GET /api/relatorios/serie-diaria` | Um ponto por dia (receita, custo, perdas, lucro, contas), dias sem venda com zero |
 | `GET /api/relatorios/produtos` | Ranking por receita: quantidade, receita, CMV, lucro, margem |
 
@@ -120,7 +131,9 @@ Critérios:
 - **Vendas (competência):** contas FECHADA/PAGA pela `data_fechamento`; valores da fotografia (`valorVendaRegistrado` × quantidade, `valorCustoRegistrado` × quantidade). Contas abertas não entram.
 - **Perdas:** `perda_estoque` pela `data_registro` (custo da fotografia).
 - **Lucro bruto** = receita − CMV − perdas.
-- **Recebimentos (caixa):** pagamentos pela `data_pagamento`.
+- **Recebimentos (caixa):** pagamentos pela `data_pagamento` **exceto SALDO** + recargas de saldo (líquidas de estornos)
+  pela data da recarga. O dinheiro do crédito entra uma vez só, na recarga; o consumo pago com saldo aparece em `pagoComSaldo`
+  e a receita continua pela competência (data de fechamento).
 
 ## Cadastro simplificado de itens (`/api/itens`)
 Fachada usada pelo frontend: o usuário cadastra apenas **itens** (o que se vende); o backend mantém o DER por baixo.

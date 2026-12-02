@@ -30,8 +30,13 @@ public final class RelatorioDtos {
             long itensPerdidos,
             /** Valor de venda dos itens perdidos (receita que deixou de entrar). */
             BigDecimal receitaPerdida,
+            /** Entradas de caixa (Pix, cartao, dinheiro): pagamentos de contas + recargas de saldo liquidas. */
             List<RecebimentoMetodo> recebimentos,
             BigDecimal totalRecebido,
+            /** Parte dos recebimentos que veio de recargas de saldo (liquida de estornos). */
+            BigDecimal recargasSaldo,
+            /** Contas pagas com saldo no periodo (nao e entrada de caixa: o dinheiro entrou na recarga). */
+            BigDecimal pagoComSaldo,
             Operacao operacao) {
     }
 
@@ -40,7 +45,9 @@ public final class RelatorioDtos {
 
     /** Situacao atual (independe do periodo). */
     public record Operacao(long contasAbertas, BigDecimal totalEmConsumo, long contasAguardandoPagamento,
-            BigDecimal totalAReceber) {
+            BigDecimal totalAReceber,
+            /** Credito pre-pago dos membros ainda nao consumido (o bar deve em consumo). */
+            BigDecimal saldoClientes) {
     }
 
     public record PontoDiario(LocalDate data, BigDecimal receita, BigDecimal custo, BigDecimal perdas,

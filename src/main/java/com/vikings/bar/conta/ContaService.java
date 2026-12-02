@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.vikings.bar.cliente.ClienteMembro;
 import com.vikings.bar.cliente.ClienteMembroRepository;
+import com.vikings.bar.cliente.SaldoService;
 import com.vikings.bar.common.exception.BusinessException;
 import com.vikings.bar.common.exception.ResourceNotFoundException;
 import com.vikings.bar.conta.ContaDtos.AbrirContaRequest;
@@ -59,12 +60,14 @@ public class ContaService {
     private final CustoService custoService;
     private final UsuarioService usuarioService;
     private final PerdaEstoqueRepository perdaRepository;
+    private final SaldoService saldoService;
 
     public ContaService(ContaRepository contaRepository, ProdutoRepository produtoRepository,
             FichaTecnicaRepository fichaRepository, InsumoEstoqueRepository insumoRepository,
             ClienteMembroRepository clienteRepository, CustoService custoService, UsuarioService usuarioService,
-            PerdaEstoqueRepository perdaRepository) {
+            PerdaEstoqueRepository perdaRepository, SaldoService saldoService) {
         this.perdaRepository = perdaRepository;
+        this.saldoService = saldoService;
         this.contaRepository = contaRepository;
         this.produtoRepository = produtoRepository;
         this.fichaRepository = fichaRepository;
@@ -172,13 +175,23 @@ public class ContaService {
             insumoRepository.findAllByIdForUpdate(insumoIds);
         }
 
+        List<PagamentoRequest> pagamentos = req.pagamentos() == null ? List.of() : req.pagamentos();
+        ClienteMembro cliente = null;
+        if (req.clienteId() != null) {
+            cliente = clienteRepository.findById(req.clienteId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Cliente não encontrado: id " + req.clienteId()));
+        } else if (pagamentos.stream().anyMatch(p -> p.metodo() == MetodoPagamento.SALDO)) {
+            throw new BusinessException("Informe o cliente membro para pagar com saldo.");
+        }
+
         Usuario usuario = usuarioService.buscarPorLogin(login);
-        Conta conta = contaRepository.save(new Conta(TipoConta.TEMPORARIA, IDENTIFICACAO_VENDA_DIRETA, null, usuario));
+        Conta conta = contaRepository.save(cliente == null
+                ? new Conta(TipoConta.TEMPORARIA, IDENTIFICACAO_VENDA_DIRETA, null, usuario)
+                : new Conta(TipoConta.MEMBRO, IDENTIFICACAO_VENDA_DIRETA, cliente, usuario));
         Map<Long, InsumoEstoque> afetados = new LinkedHashMap<>();
         itens.forEach((produtoId, qtd) -> lancarItem(conta, produtoId, qtd).forEach(i -> afetados.put(i.getId(), i)));
 
         conta.fechar();
-        List<PagamentoRequest> pagamentos = req.pagamentos() == null ? List.of() : req.pagamentos();
         BigDecimal pago = pagamentos.stream().map(p -> p.valorPago().setScale(2, RoundingMode.HALF_EVEN))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal total = conta.totalVenda().setScale(2, RoundingMode.HALF_EVEN);
@@ -187,7 +200,7 @@ public class ContaService {
                     + total.toPlainString() + "). Para dinheiro, informe o valor da venda e calcule o troco.");
         }
         for (PagamentoRequest p : pagamentos) {
-            conta.registrarPagamento(p.valorPago().setScale(2, RoundingMode.HALF_EVEN), p.metodo());
+            receber(conta, p.valorPago().setScale(2, RoundingMode.HALF_EVEN), p.metodo(), login);
         }
         contaRepository.flush();
 
@@ -307,7 +320,7 @@ public class ContaService {
     @Transactional
     public ContaResponse registrarPagamento(Long contaId, PagamentoRequest req, String login, boolean gestor) {
         Conta conta = contaRepository.findByIdForUpdate(contaId).orElseThrow(() -> naoEncontrada(contaId));
-        conta.registrarPagamento(req.valorPago().setScale(2, RoundingMode.HALF_EVEN), req.metodo());
+        receber(conta, req.valorPago().setScale(2, RoundingMode.HALF_EVEN), req.metodo(), login);
         contaRepository.flush();
         log.info("PAGAMENTO conta={} valor={} metodo={} restante={} por '{}'",
                 contaId, req.valorPago(), req.metodo(), conta.saldoRestante(), login);
@@ -321,9 +334,20 @@ public class ContaService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Pagamento " + pagamentoId + " não encontrado na conta #" + contaId + "."));
         conta.estornarPagamento(p);
+        if (p.getMetodo() == MetodoPagamento.SALDO) {
+            saldoService.creditarEstornoPagamento(conta, p.getValorPago(), login);
+        }
         log.warn("PAGAMENTO_ESTORNADO conta={} pagamento={} valor={} metodo={} por '{}'",
                 contaId, pagamentoId, p.getValorPago(), p.getMetodo(), login);
         return toResponse(conta, gestor);
+    }
+
+    /** Registra o pagamento na conta (ja bloqueada); com SALDO, debita o credito do cliente (bloqueado depois da conta). */
+    private void receber(Conta conta, BigDecimal valor, MetodoPagamento metodo, String login) {
+        conta.registrarPagamento(valor, metodo);
+        if (metodo == MetodoPagamento.SALDO) {
+            saldoService.debitarPagamento(conta, valor, login);
+        }
     }
 
     // ------------------------------------------------------------------ auxiliares
@@ -401,7 +425,8 @@ public class ContaService {
                 c.getDataFechamento(),
                 pagamentos,
                 c.totalPago().setScale(2, RoundingMode.HALF_EVEN),
-                c.saldoRestante());
+                c.saldoRestante(),
+                cli == null ? null : cli.getSaldoConta());
     }
 
     private static ResourceNotFoundException naoEncontrada(Long id) {

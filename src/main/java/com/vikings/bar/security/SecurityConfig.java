@@ -85,6 +85,10 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/api/produtos/**").authenticated()
                     .requestMatchers("/api/produtos/**").hasAnyRole(ADMIN, GERENTE)
 
+                    // Saldo de clientes: recarga recebe dinheiro (caixa); estorno de recarga so gestores
+                    .requestMatchers("/api/clientes/*/saldo/recargas/*/estorno").hasAnyRole(ADMIN, GERENTE)
+                    .requestMatchers(HttpMethod.POST, "/api/clientes/*/saldo/recargas").hasAnyRole(ADMIN, GERENTE, CAIXA)
+
                     // Clientes: qualquer autenticado cadastra/edita; exclusao restrita
                     .requestMatchers(HttpMethod.DELETE, "/api/clientes/**").hasAnyRole(ADMIN, GERENTE)
 

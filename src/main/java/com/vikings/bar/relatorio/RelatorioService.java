@@ -15,6 +15,8 @@ import java.util.TreeMap;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.vikings.bar.cliente.ClienteMembroRepository;
+import com.vikings.bar.cliente.MovimentoSaldoRepository;
 import com.vikings.bar.common.exception.BusinessException;
 import com.vikings.bar.conta.Conta;
 import com.vikings.bar.conta.ContaRepository;
@@ -33,7 +35,8 @@ import jakarta.persistence.EntityManager;
 /**
  * Consultas de agregacao para DRE e dashboards.
  * Vendas: contas FECHADA/PAGA pela data de fechamento. Perdas: pela data de registro.
- * Recebimentos: pela data do pagamento (visao de caixa).
+ * Recebimentos: pela data do pagamento (visao de caixa) + recargas de saldo pela data da recarga;
+ * pagamentos com SALDO ficam fora (o dinheiro ja entrou na recarga) e aparecem em pagoComSaldo.
  */
 @Service
 public class RelatorioService {
@@ -45,9 +48,14 @@ public class RelatorioService {
     private final EntityManager em;
     private final PerdaEstoqueRepository perdaRepository;
     private final ContaRepository contaRepository;
+    private final MovimentoSaldoRepository movimentoSaldoRepository;
+    private final ClienteMembroRepository clienteRepository;
 
-    public RelatorioService(EntityManager em, PerdaEstoqueRepository perdaRepository, ContaRepository contaRepository) {
+    public RelatorioService(EntityManager em, PerdaEstoqueRepository perdaRepository, ContaRepository contaRepository,
+            MovimentoSaldoRepository movimentoSaldoRepository, ClienteMembroRepository clienteRepository) {
         this.em = em;
+        this.movimentoSaldoRepository = movimentoSaldoRepository;
+        this.clienteRepository = clienteRepository;
         this.perdaRepository = perdaRepository;
         this.contaRepository = contaRepository;
     }
@@ -70,7 +78,8 @@ public class RelatorioService {
         long itensPerdidos = perdasLista.stream().mapToLong(PerdaEstoque::getQuantidade).sum();
 
         BigDecimal lucro = receita.subtract(cmv).subtract(perdas);
-        List<RecebimentoMetodo> recebimentos = recebimentos(p);
+        List<Object[]> recargas = movimentoSaldoRepository.recargasPorMetodo(p.inicio(), p.fim());
+        List<RecebimentoMetodo> recebimentos = recebimentos(p, recargas);
 
         return new DreResponse(
                 p.de(), p.ate(),
@@ -81,6 +90,8 @@ public class RelatorioService {
                 itensPerdidos, dinheiro(receitaPerdida),
                 recebimentos,
                 dinheiro(soma(recebimentos.stream().map(RecebimentoMetodo::valor).toList())),
+                dinheiro(soma(recargas.stream().map(r -> big(r[1])).toList())),
+                dinheiro(pagoComSaldo(p)),
                 operacao());
     }
 
@@ -177,27 +188,48 @@ public class RelatorioService {
                 .toList();
     }
 
-    private List<RecebimentoMetodo> recebimentos(Periodo p) {
+    /**
+     * Entradas de caixa por forma: pagamentos de contas (exceto SALDO, que nao traz dinheiro novo)
+     * + recargas de saldo liquidas [metodo, valor, quantidade].
+     */
+    private List<RecebimentoMetodo> recebimentos(Periodo p, List<Object[]> recargas) {
         List<Object[]> rows = em.createQuery("""
                 select pg.metodo, sum(pg.valorPago), count(pg)
                 from Pagamento pg
                 where pg.dataPagamento >= :inicio and pg.dataPagamento < :fim
+                  and pg.metodo <> com.vikings.bar.conta.MetodoPagamento.SALDO
                 group by pg.metodo
                 """, Object[].class)
                 .setParameter("inicio", p.inicio())
                 .setParameter("fim", p.fim())
                 .getResultList();
-        Map<MetodoPagamento, Object[]> porMetodo = new EnumMap<>(MetodoPagamento.class);
-        rows.forEach(r -> porMetodo.put((MetodoPagamento) r[0], r));
-        BigDecimal total = soma(rows.stream().map(r -> big(r[1])).toList());
+        Map<MetodoPagamento, BigDecimal> valores = new EnumMap<>(MetodoPagamento.class);
+        Map<MetodoPagamento, Long> quantidades = new EnumMap<>(MetodoPagamento.class);
+        for (List<Object[]> fonte : List.of(rows, recargas)) {
+            for (Object[] r : fonte) {
+                MetodoPagamento m = (MetodoPagamento) r[0];
+                valores.merge(m, big(r[1]), BigDecimal::add);
+                quantidades.merge(m, ((Number) r[2]).longValue(), Long::sum);
+            }
+        }
+        BigDecimal total = soma(List.copyOf(valores.values()));
         List<RecebimentoMetodo> lista = new ArrayList<>();
         for (MetodoPagamento m : MetodoPagamento.values()) {
-            Object[] r = porMetodo.get(m);
-            BigDecimal valor = r == null ? BigDecimal.ZERO : big(r[1]);
-            long qtd = r == null ? 0 : ((Number) r[2]).longValue();
-            lista.add(new RecebimentoMetodo(m, dinheiro(valor), qtd, percentual(valor, total)));
+            if (!m.entradaDeCaixa()) {
+                continue;
+            }
+            BigDecimal valor = valores.getOrDefault(m, BigDecimal.ZERO);
+            lista.add(new RecebimentoMetodo(m, dinheiro(valor), quantidades.getOrDefault(m, 0L), percentual(valor, total)));
         }
         return lista;
+    }
+
+    private BigDecimal pagoComSaldo(Periodo p) {
+        return big(em.createQuery("""
+                select coalesce(sum(pg.valorPago), 0) from Pagamento pg
+                where pg.metodo = com.vikings.bar.conta.MetodoPagamento.SALDO
+                  and pg.dataPagamento >= :inicio and pg.dataPagamento < :fim
+                """).setParameter("inicio", p.inicio()).setParameter("fim", p.fim()).getSingleResult());
     }
 
     private Operacao operacao() {
@@ -205,7 +237,8 @@ public class RelatorioService {
         List<Conta> fechadas = contaRepository.findByStatusComItens(StatusConta.FECHADA);
         return new Operacao(
                 abertas.size(), dinheiro(soma(abertas.stream().map(Conta::totalVenda).toList())),
-                fechadas.size(), dinheiro(soma(fechadas.stream().map(Conta::saldoRestante).toList())));
+                fechadas.size(), dinheiro(soma(fechadas.stream().map(Conta::saldoRestante).toList())),
+                dinheiro(big(clienteRepository.somaSaldos())));
     }
 
     private static BigDecimal big(Object o) {

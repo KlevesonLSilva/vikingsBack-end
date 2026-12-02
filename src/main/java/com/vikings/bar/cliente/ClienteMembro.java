@@ -2,6 +2,8 @@ package com.vikings.bar.cliente;
 
 import java.math.BigDecimal;
 
+import com.vikings.bar.common.exception.BusinessException;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -27,7 +29,10 @@ public class ClienteMembro {
     @Column(length = 20)
     private String telefone;
 
-    /** Saldo da conta do membro. Alterado apenas pelas operacoes de conta/pagamento. */
+    /**
+     * Credito pre-pago do membro (nunca negativo). Alterado apenas por SaldoService (recarga, pagamento
+     * com saldo e estornos), sempre com o cliente bloqueado e um MovimentoSaldo no extrato.
+     */
     @Column(name = "saldo_conta", nullable = false, precision = 12, scale = 2)
     private BigDecimal saldoConta = BigDecimal.ZERO;
 
@@ -48,5 +53,16 @@ public class ClienteMembro {
     public String getTelefone() { return telefone; }
     public void setTelefone(String telefone) { this.telefone = telefone; }
     public BigDecimal getSaldoConta() { return saldoConta; }
-    public void setSaldoConta(BigDecimal saldoConta) { this.saldoConta = saldoConta; }
+
+    void creditar(BigDecimal valor) {
+        this.saldoConta = saldoConta.add(valor);
+    }
+
+    void debitar(BigDecimal valor, String insuficiente) {
+        if (saldoConta.compareTo(valor) < 0) {
+            throw new BusinessException(insuficiente + " Saldo disponível de " + nome + ": R$ "
+                    + saldoConta.setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString() + ".");
+        }
+        this.saldoConta = saldoConta.subtract(valor);
+    }
 }
