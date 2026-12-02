@@ -1,5 +1,6 @@
 package com.vikings.bar.estoque;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -22,11 +23,27 @@ public class LoteCompraService {
         this.insumoRepository = insumoRepository;
     }
 
+    /**
+     * Historico de compras, opcionalmente por insumo e por periodo (datas inclusivas).
+     * Sem datas: todo o historico.
+     */
     @Transactional(readOnly = true)
-    public List<LoteCompraResponse> listar(Long insumoId) {
-        List<LoteCompra> lotes = insumoId == null
-                ? repository.findAllByOrderByDataCompraDescIdDesc()
-                : repository.findByInsumoIdOrderByDataCompraDescIdDesc(insumoId);
+    public List<LoteCompraResponse> listar(Long insumoId, LocalDate de, LocalDate ate) {
+        List<LoteCompra> lotes;
+        if (de == null && ate == null) {
+            lotes = insumoId == null
+                    ? repository.findAllByOrderByDataCompraDescIdDesc()
+                    : repository.findByInsumoIdOrderByDataCompraDescIdDesc(insumoId);
+        } else {
+            LocalDate inicio = de != null ? de : LocalDate.of(2000, 1, 1);
+            LocalDate fim = ate != null ? ate : LocalDate.now();
+            if (inicio.isAfter(fim)) {
+                throw new BusinessException("A data inicial deve ser anterior ou igual à final.");
+            }
+            LocalDateTime i = inicio.atStartOfDay();
+            LocalDateTime f = fim.plusDays(1).atStartOfDay();
+            lotes = insumoId == null ? repository.findPeriodo(i, f) : repository.findPeriodoPorInsumo(insumoId, i, f);
+        }
         return lotes.stream().map(LoteCompraResponse::from).toList();
     }
 

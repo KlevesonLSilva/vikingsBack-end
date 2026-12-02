@@ -1,6 +1,9 @@
 package com.vikings.bar.estoque;
 
+import java.time.LocalDate;
 import java.util.List;
+
+import org.springframework.format.annotation.DateTimeFormat;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,9 +32,13 @@ public class LoteCompraController {
         this.service = service;
     }
 
+    /** GET /api/lotes-compra?insumoId=&de=AAAA-MM-DD&ate=AAAA-MM-DD (todos opcionais; datas inclusivas). */
     @GetMapping
-    public List<LoteCompraResponse> listar(@RequestParam(required = false) Long insumoId) {
-        return service.listar(insumoId);
+    public List<LoteCompraResponse> listar(
+            @RequestParam(required = false) Long insumoId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate de,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ate) {
+        return service.listar(insumoId, de, ate);
     }
 
     @PostMapping

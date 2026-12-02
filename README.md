@@ -49,7 +49,7 @@ Usam H2 em memória (perfil `test`); não precisam de PostgreSQL.
 | GET | `/api/insumos/**` | autenticado |
 | POST/PUT/DELETE | `/api/insumos/**` | ADMIN, GERENTE |
 | POST | `/api/insumos/{id}/ajuste` — ajuste manual `{novaQuantidade, motivo}` | ADMIN, GERENTE |
-| GET/POST/DELETE | `/api/lotes-compra` (`?insumoId=`) | ADMIN, GERENTE |
+| GET/POST/DELETE | `/api/lotes-compra` (`?insumoId=&de=AAAA-MM-DD&ate=AAAA-MM-DD`; sem datas = tudo) | ADMIN, GERENTE |
 | GET | `/api/produtos`, `/api/produtos/{id}`, `/api/produtos/categorias` | autenticado (custos só para ADMIN/GERENTE) |
 | POST/PUT/DELETE | `/api/produtos/**` — produto + ficha técnica no mesmo corpo | ADMIN, GERENTE |
 

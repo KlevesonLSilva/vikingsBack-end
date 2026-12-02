@@ -118,6 +118,33 @@ class EstoqueIntegrationTest {
     }
 
     @Test
+    void historicoDeComprasFiltraPorPeriodoEItem() throws Exception {
+        long ins = call(post("/api/insumos"), admin, Map.of("nome", nome("Gelo"), "unidadeMedida", "UN"), status().isCreated())
+                .get("id").asLong();
+        java.time.LocalDate hoje = java.time.LocalDate.now();
+        String antiga = hoje.minusDays(3) + "T10:00:00";
+        call(post("/api/lotes-compra"), admin, Map.of("insumoId", ins, "quantidadeComprada", 5, "custoUnitario", 1,
+                "dataCompra", antiga), status().isCreated());
+        call(post("/api/lotes-compra"), admin, Map.of("insumoId", ins, "quantidadeComprada", 7, "custoUnitario", 1),
+                status().isCreated());
+
+        JsonNode soHoje = call(get("/api/lotes-compra?insumoId=" + ins + "&de=" + hoje + "&ate=" + hoje), admin, null, status().isOk());
+        assertThat(soHoje).hasSize(1);
+        assertThat(soHoje.get(0).get("quantidadeComprada").decimalValue()).isEqualByComparingTo("7");
+
+        JsonNode tresDias = call(get("/api/lotes-compra?insumoId=" + ins + "&de=" + hoje.minusDays(3) + "&ate=" + hoje), admin, null,
+                status().isOk());
+        assertThat(tresDias).hasSize(2);
+
+        // sem insumo: periodo vale para todos; o lote antigo nao aparece em "hoje"
+        JsonNode todosHoje = call(get("/api/lotes-compra?de=" + hoje + "&ate=" + hoje), admin, null, status().isOk());
+        for (JsonNode l : todosHoje) {
+            assertThat(l.get("dataCompra").asText()).startsWith(hoje.toString());
+        }
+        call(get("/api/lotes-compra?de=" + hoje + "&ate=" + hoje.minusDays(1)), admin, null, status().isUnprocessableEntity());
+    }
+
+    @Test
     void produtoSemFichaNaoControlaEstoqueEDisponivelENulo() throws Exception {
         long sem = call(post("/api/produtos"), admin, Map.of("nome", nome("Couvert"), "categoria", "Serviço",
                 "precoVendaAtual", 10), status().isCreated()).get("id").asLong();
