@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.vikings.bar.common.exception.BusinessException;
 import com.vikings.bar.common.exception.ResourceNotFoundException;
+import com.vikings.bar.conta.ItemPedidoRepository;
+import com.vikings.bar.conta.PerdaEstoqueRepository;
 import com.vikings.bar.estoque.CustoService;
 import com.vikings.bar.estoque.InsumoEstoque;
 import com.vikings.bar.estoque.InsumoEstoqueRepository;
@@ -29,12 +31,17 @@ public class ProdutoService {
     private final ProdutoRepository repository;
     private final InsumoEstoqueRepository insumoRepository;
     private final CustoService custoService;
+    private final ItemPedidoRepository itemPedidoRepository;
+    private final PerdaEstoqueRepository perdaRepository;
 
     public ProdutoService(ProdutoRepository repository, InsumoEstoqueRepository insumoRepository,
-            CustoService custoService) {
+            CustoService custoService, ItemPedidoRepository itemPedidoRepository,
+            PerdaEstoqueRepository perdaRepository) {
+        this.perdaRepository = perdaRepository;
         this.repository = repository;
         this.insumoRepository = insumoRepository;
         this.custoService = custoService;
+        this.itemPedidoRepository = itemPedidoRepository;
     }
 
     @Transactional(readOnly = true)
@@ -85,7 +92,12 @@ public class ProdutoService {
 
     @Transactional
     public void excluir(Long id) {
-        repository.delete(buscarEntidade(id));
+        Produto p = buscarEntidade(id);
+        if (itemPedidoRepository.existsByProdutoId(id) || perdaRepository.existsByProdutoId(id)) {
+            throw new BusinessException("Produto já possui vendas registradas e não pode ser excluído "
+                    + "(o histórico do DRE depende dele).");
+        }
+        repository.delete(p);
         repository.flush();
     }
 

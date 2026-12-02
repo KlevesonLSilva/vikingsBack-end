@@ -10,14 +10,17 @@ import com.vikings.bar.cliente.ClienteDtos.ClienteResponse;
 import com.vikings.bar.common.Cpf;
 import com.vikings.bar.common.exception.BusinessException;
 import com.vikings.bar.common.exception.ResourceNotFoundException;
+import com.vikings.bar.conta.ContaRepository;
 
 @Service
 public class ClienteService {
 
     private final ClienteMembroRepository repository;
+    private final ContaRepository contaRepository;
 
-    public ClienteService(ClienteMembroRepository repository) {
+    public ClienteService(ClienteMembroRepository repository, ContaRepository contaRepository) {
         this.repository = repository;
+        this.contaRepository = contaRepository;
     }
 
     @Transactional(readOnly = true)
@@ -58,6 +61,9 @@ public class ClienteService {
         ClienteMembro c = buscarEntidade(id);
         if (c.getSaldoConta().signum() != 0) {
             throw new BusinessException("Não é possível excluir um cliente com saldo em conta diferente de zero.");
+        }
+        if (contaRepository.existsByClienteId(id)) {
+            throw new BusinessException("Cliente possui contas registradas e não pode ser excluído.");
         }
         repository.delete(c);
         repository.flush();

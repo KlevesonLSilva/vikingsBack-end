@@ -64,7 +64,7 @@ public class SecurityConfig {
                     .requestMatchers("/api/usuarios/**").hasRole(ADMIN)
 
                     // Relatorios financeiros / DRE (Fase 5)
-                    .requestMatchers("/api/relatorios/**").hasAnyRole(ADMIN, GERENTE)
+                    .requestMatchers("/api/relatorios/**", "/api/perdas/**").hasAnyRole(ADMIN, GERENTE)
 
                     // Fechamento de caixa e pagamentos (Fase 4)
                     .requestMatchers("/api/caixa/**").hasAnyRole(ADMIN, GERENTE, CAIXA)

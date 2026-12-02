@@ -59,6 +59,29 @@ Regras:
 - Custo estimado do produto = Σ (quantidade na ficha × custo vigente do insumo).
 - `INSUMO_ESTOQUE.estoque_minimo` é um complemento ao DER para alertas de estoque baixo.
 
+## Endpoints (Fase 3 — Contas)
+Todos exigem autenticação; custos (`custoUnitario`, `totalCusto`) só aparecem para ADMIN/GERENTE.
+
+| Método | Rota | Descrição |
+|---|---|---|
+| GET | `/api/contas?status=ABERTA` | Lista contas (padrão: abertas) com itens e totais |
+| GET | `/api/contas/{id}` | Detalhe da conta |
+| POST | `/api/contas` | Abre conta `{tipo: TEMPORARIA\|MEMBRO, identificacaoMesa?, clienteId?}` |
+| DELETE | `/api/contas/{id}` | Cancela conta aberta **sem itens** |
+| POST | `/api/contas/{id}/itens` | Adiciona `{produtoId, quantidade}` — baixa de estoque + fotografia de preço |
+| DELETE | `/api/contas/{id}/itens/{itemId}?devolverAoEstoque=true\|false[&quantidade=N]` | Remove item (estorno ou desperdício) |
+
+Adicionar/remover item retorna `{conta, alertasEstoque[]}` (insumos que ficaram no/abaixo do mínimo).
+
+Regras:
+- TEMPORARIA exige `identificacaoMesa`; MEMBRO exige `clienteId`. Não pode haver duas contas abertas na mesma mesa nem para o mesmo cliente.
+- **Venda** (`@Transactional`): bloqueia a conta → bloqueia os insumos da ficha em ordem de id → subtrai `quantidadeUsada × quantidade` de cada um. Se faltar qualquer insumo, **nada** é alterado (422).
+- **Fotografia de preço**: `valorVendaRegistrado` = `precoVendaAtual`; `valorCustoRegistrado` = Σ(ficha × custo do lote mais recente). Valores **unitários**; itens com a mesma fotografia são agrupados.
+- **Remoção** (qualquer perfil): `devolverAoEstoque=true` devolve os insumos (pela ficha técnica vigente); `false` não devolve e grava um registro em **`PERDA_ESTOQUE`** (produto, quantidade, custo e preço unitários da fotografia, conta, usuário, data, `motivo` opcional). Complemento ao DER para o DRE contabilizar perdas.
+- `GET /api/perdas?de=AAAA-MM-DD&ate=AAAA-MM-DD` lista as perdas (ADMIN/GERENTE; padrão: últimos 30 dias).
+- Conta com perda registrada não pode ser cancelada (só fechada), preservando o histórico.
+- Produto com vendas e cliente com contas não podem ser excluídos.
+
 Erros sempre retornam o formato `ApiError` (`timestamp, status, erro, mensagem, caminho, campos`).
 
 ## Regras de acesso já reservadas para as próximas fases
