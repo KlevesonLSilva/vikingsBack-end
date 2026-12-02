@@ -96,6 +96,21 @@ Regras:
 - `CONTA.data_fechamento` é complemento ao DER (período do DRE). `ContaResponse` traz `pagamentos`, `totalPago` e `saldoRestante`.
 - Insumo: a **unidade de medida pode ser corrigida** mesmo com compras; os números registrados passam a valer na nova unidade (a tela confirma e lista os produtos afetados em `produtosQueUsam`).
 
+## Endpoints (Fase 5 — Relatórios, ADMIN/GERENTE)
+Todos aceitam `?de=AAAA-MM-DD&ate=AAAA-MM-DD` (inclusivo; padrão: mês corrente; máximo 366 dias).
+
+| Rota | Retorno |
+|---|---|
+| `GET /api/relatorios/dre` | Receita bruta, CMV, perdas, lucro bruto, margem, nº de contas, itens, ticket médio, receita perdida, recebimentos por método, situação atual (contas abertas / a receber) |
+| `GET /api/relatorios/serie-diaria` | Um ponto por dia (receita, custo, perdas, lucro, contas), dias sem venda com zero |
+| `GET /api/relatorios/produtos` | Ranking por receita: quantidade, receita, CMV, lucro, margem |
+
+Critérios:
+- **Vendas (competência):** contas FECHADA/PAGA pela `data_fechamento`; valores da fotografia (`valorVendaRegistrado` × quantidade, `valorCustoRegistrado` × quantidade). Contas abertas não entram.
+- **Perdas:** `perda_estoque` pela `data_registro` (custo da fotografia).
+- **Lucro bruto** = receita − CMV − perdas.
+- **Recebimentos (caixa):** pagamentos pela `data_pagamento`.
+
 Erros sempre retornam o formato `ApiError` (`timestamp, status, erro, mensagem, caminho, campos`).
 
 ## Regras de acesso já reservadas para as próximas fases
