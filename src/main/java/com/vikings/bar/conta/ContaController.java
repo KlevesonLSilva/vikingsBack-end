@@ -19,6 +19,7 @@ import com.vikings.bar.conta.ContaDtos.AdicionarItemRequest;
 import com.vikings.bar.conta.ContaDtos.ContaResponse;
 import com.vikings.bar.conta.ContaDtos.OperacaoContaResponse;
 import com.vikings.bar.conta.ContaDtos.PagamentoRequest;
+import com.vikings.bar.conta.ContaDtos.VendaDiretaRequest;
 import org.springframework.security.access.prepost.PreAuthorize;
 import com.vikings.bar.security.SecurityUtils;
 
@@ -51,6 +52,13 @@ public class ContaController {
     @ResponseStatus(HttpStatus.CREATED)
     public ContaResponse abrir(@Valid @RequestBody AbrirContaRequest req, Authentication auth) {
         return service.abrir(req, auth.getName(), SecurityUtils.isGestor(auth));
+    }
+
+    /** Venda direta no balcao: lanca, fecha e recebe numa unica transacao (ADMIN, GERENTE, CAIXA). */
+    @PostMapping("/venda-direta")
+    @ResponseStatus(HttpStatus.CREATED)
+    public OperacaoContaResponse vendaDireta(@Valid @RequestBody VendaDiretaRequest req, Authentication auth) {
+        return service.vendaDireta(req, auth.getName(), SecurityUtils.isGestor(auth));
     }
 
     @DeleteMapping("/{id}")

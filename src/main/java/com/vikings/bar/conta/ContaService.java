@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +27,7 @@ import com.vikings.bar.conta.ContaDtos.ItemResponse;
 import com.vikings.bar.conta.ContaDtos.OperacaoContaResponse;
 import com.vikings.bar.conta.ContaDtos.PagamentoRequest;
 import com.vikings.bar.conta.ContaDtos.PagamentoResponse;
+import com.vikings.bar.conta.ContaDtos.VendaDiretaRequest;
 import com.vikings.bar.estoque.CustoService;
 import com.vikings.bar.estoque.InsumoEstoque;
 import com.vikings.bar.estoque.InsumoEstoqueRepository;
@@ -44,6 +47,9 @@ import com.vikings.bar.usuario.UsuarioService;
 public class ContaService {
 
     private static final Logger log = LoggerFactory.getLogger(ContaService.class);
+
+    /** Identificacao das contas criadas pela venda direta (balcao). */
+    public static final String IDENTIFICACAO_VENDA_DIRETA = "Venda direta";
 
     private final ContaRepository contaRepository;
     private final ProdutoRepository produtoRepository;
@@ -143,13 +149,63 @@ public class ContaService {
     public OperacaoContaResponse adicionarItem(Long contaId, AdicionarItemRequest req, boolean gestor) {
         Conta conta = contaRepository.findByIdForUpdate(contaId).orElseThrow(() -> naoEncontrada(contaId));
         conta.exigirAberta();
+        Collection<InsumoEstoque> afetados = lancarItem(conta, req.produtoId(), req.quantidade());
+        contaRepository.flush();
+        return new OperacaoContaResponse(toResponse(conta, gestor), alertas(afetados));
+    }
 
-        Produto produto = produtoRepository.findById(req.produtoId())
-                .orElseThrow(() -> new ResourceNotFoundException("Produto não encontrado: id " + req.produtoId()));
+    /**
+     * Venda direta (balcao): o cliente pega o item e paga na hora, sem comanda.
+     * Numa unica transacao: cria a conta, baixa o estoque, fecha e registra o(s) pagamento(s),
+     * que devem somar exatamente o total. Qualquer falha (estoque, pagamento) desfaz tudo.
+     */
+    @Transactional
+    public OperacaoContaResponse vendaDireta(VendaDiretaRequest req, String login, boolean gestor) {
+        // Itens repetidos na requisicao viram uma linha so
+        Map<Long, Integer> itens = new LinkedHashMap<>();
+        req.itens().forEach(i -> itens.merge(i.produtoId(), i.quantidade(), Integer::sum));
+
+        // Bloqueia de uma vez, em ordem de id, todos os insumos envolvidos (evita deadlock entre vendas simultaneas)
+        Set<Long> insumoIds = new TreeSet<>();
+        itens.keySet().forEach(pid -> fichaRepository.findConsumoPorProduto(pid).forEach(c -> insumoIds.add(c.insumoId())));
+        if (!insumoIds.isEmpty()) {
+            insumoRepository.findAllByIdForUpdate(insumoIds);
+        }
+
+        Usuario usuario = usuarioService.buscarPorLogin(login);
+        Conta conta = contaRepository.save(new Conta(TipoConta.TEMPORARIA, IDENTIFICACAO_VENDA_DIRETA, null, usuario));
+        Map<Long, InsumoEstoque> afetados = new LinkedHashMap<>();
+        itens.forEach((produtoId, qtd) -> lancarItem(conta, produtoId, qtd).forEach(i -> afetados.put(i.getId(), i)));
+
+        conta.fechar();
+        List<PagamentoRequest> pagamentos = req.pagamentos() == null ? List.of() : req.pagamentos();
+        BigDecimal pago = pagamentos.stream().map(p -> p.valorPago().setScale(2, RoundingMode.HALF_EVEN))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal total = conta.totalVenda().setScale(2, RoundingMode.HALF_EVEN);
+        if (pago.compareTo(total) != 0) {
+            throw new BusinessException("O pagamento (R$ " + pago.toPlainString() + ") deve ser igual ao total da venda (R$ "
+                    + total.toPlainString() + "). Para dinheiro, informe o valor da venda e calcule o troco.");
+        }
+        for (PagamentoRequest p : pagamentos) {
+            conta.registrarPagamento(p.valorPago().setScale(2, RoundingMode.HALF_EVEN), p.metodo());
+        }
+        contaRepository.flush();
+
+        log.info("VENDA_DIRETA conta={} itens={} total={} por '{}'", conta.getId(), itens, total, login);
+        return new OperacaoContaResponse(toResponse(conta, gestor), alertas(afetados.values()));
+    }
+
+    /**
+     * Lanca um produto na conta (ja bloqueada pelo chamador): baixa atomica do estoque pela ficha,
+     * fotografia de preco/custo e agrupamento com a mesma fotografia. Retorna os insumos afetados.
+     */
+    private Collection<InsumoEstoque> lancarItem(Conta conta, Long produtoId, int quantidade) {
+        Produto produto = produtoRepository.findById(produtoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Produto não encontrado: id " + produtoId));
 
         List<ConsumoFicha> consumo = fichaRepository.findConsumoPorProduto(produto.getId());
         Map<Long, InsumoEstoque> insumos = bloquearInsumos(consumo);
-        BigDecimal qtd = BigDecimal.valueOf(req.quantidade());
+        BigDecimal qtd = BigDecimal.valueOf(quantidade);
 
         // 1) Baixa de estoque (qualquer falta -> BusinessException -> rollback de tudo)
         for (ConsumoFicha c : consumo) {
@@ -165,15 +221,14 @@ public class ContaService {
                 .filter(i -> i.mesmaFotografia(produto.getId(), valorVenda, valorCusto))
                 .findFirst();
         if (mesmo.isPresent()) {
-            mesmo.get().somarQuantidade(req.quantidade());
+            mesmo.get().somarQuantidade(quantidade);
         } else {
-            conta.getItens().add(new ItemPedido(conta, produto, req.quantidade(), valorVenda, valorCusto));
+            conta.getItens().add(new ItemPedido(conta, produto, quantidade, valorVenda, valorCusto));
         }
-        contaRepository.flush();
 
         log.info("ITEM_ADICIONADO conta={} produto={} '{}' qtd={} venda={} custo={}",
-                contaId, produto.getId(), produto.getNome(), req.quantidade(), valorVenda, valorCusto);
-        return new OperacaoContaResponse(toResponse(conta, gestor), alertas(insumos.values()));
+                conta.getId(), produto.getId(), produto.getNome(), quantidade, valorVenda, valorCusto);
+        return insumos.values();
     }
 
     /**

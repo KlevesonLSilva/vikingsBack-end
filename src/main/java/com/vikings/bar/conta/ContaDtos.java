@@ -70,6 +70,20 @@ public final class ContaDtos {
             @NotNull MetodoPagamento metodo) {
     }
 
+    public record ItemVendaRequest(
+            @NotNull Long produtoId,
+            @NotNull @Min(1) @Max(999) Integer quantidade) {
+    }
+
+    /**
+     * Venda direta (balcao): itens + pagamento(s) numa unica operacao. Os pagamentos devem somar
+     * exatamente o total (troco de dinheiro e calculado na tela).
+     */
+    public record VendaDiretaRequest(
+            @jakarta.validation.constraints.NotEmpty @Size(max = 100) @jakarta.validation.Valid List<ItemVendaRequest> itens,
+            @Size(max = 10) @jakarta.validation.Valid List<PagamentoRequest> pagamentos) {
+    }
+
     public record PagamentoResponse(Long id, BigDecimal valorPago, MetodoPagamento metodo, LocalDateTime dataPagamento) {
     }
 

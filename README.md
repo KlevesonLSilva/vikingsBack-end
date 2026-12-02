@@ -92,6 +92,11 @@ Regras:
 | POST | `/api/contas/{id}/reabrir` (só sem pagamentos) | ADMIN, GERENTE, CAIXA |
 | POST | `/api/contas/{id}/pagamentos` `{valorPago, metodo: PIX\|CARTAO\|DINHEIRO}` | ADMIN, GERENTE, CAIXA |
 | DELETE | `/api/contas/{id}/pagamentos/{pagamentoId}` (estorno) | ADMIN, GERENTE |
+| POST | `/api/contas/venda-direta` `{itens:[{produtoId, quantidade}], pagamentos:[{valorPago, metodo}]}` | ADMIN, GERENTE, CAIXA |
+
+**Venda direta (balcão):** numa única transação cria a conta ("Venda direta"), baixa o estoque, fecha e registra
+os pagamentos, que devem somar exatamente o total. Falta de estoque ou pagamento diferente do total desfaz tudo — a
+venda nunca fica pendurada nas abas do PDV e entra nos relatórios como qualquer conta paga.
 
 Regras:
 - ABERTA → (fechar) → FECHADA → (pagamentos até zerar o saldo) → PAGA. Conta sem valor fecha direto como PAGA.
