@@ -99,7 +99,10 @@ os pagamentos, que devem somar exatamente o total. Falta de estoque ou pagamento
 venda nunca fica pendurada nas abas do PDV e entra nos relatórios como qualquer conta paga.
 
 Regras:
-- ABERTA → (fechar) → FECHADA → (pagamentos até zerar o saldo) → PAGA. Conta sem valor fecha direto como PAGA.
+- ABERTA → (fechar) → FECHADA → (pagamentos até zerar o saldo) → PAGA. Conta sem saldo a receber fecha direto como PAGA.
+- **Conta de membro** pode ser reaberta com pagamento parcial: o valor pago fica registrado e o restante segue como
+  saldo; o novo consumo soma a esse saldo. Não é permitido remover itens deixando o total abaixo do já pago.
+  Conta avulsa (mesa) só reabre sem pagamentos.
 - Pagamentos só com a conta FECHADA; aceita parciais (divisão); a soma nunca ultrapassa o total. Troco de dinheiro é calculado na tela (registra-se o valor da conta).
 - `CONTA.data_fechamento` é complemento ao DER (período do DRE). `ContaResponse` traz `pagamentos`, `totalPago` e `saldoRestante`.
 - Insumo: a **unidade de medida pode ser corrigida** mesmo com compras; os números registrados passam a valer na nova unidade (a tela confirma e lista os produtos afetados em `produtosQueUsam`).

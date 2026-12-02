@@ -74,25 +74,43 @@ public class Conta {
     }
 
     /** ABERTA -> FECHADA. Conta sem valor a pagar ja fica PAGA. */
+    /**
+     * ABERTA -> FECHADA. Se nao houver nada a receber (sem consumo, ou ja quitada por pagamentos
+     * feitos antes de uma reabertura), ja fica PAGA.
+     */
     public void fechar() {
         exigirAberta();
         this.status = StatusConta.FECHADA;
         this.dataFechamento = LocalDateTime.now();
-        if (totalVenda().signum() == 0) {
+        if (saldoRestante().signum() <= 0) {
             this.status = StatusConta.PAGA;
         }
     }
 
-    /** FECHADA (sem pagamentos) -> ABERTA. */
+    /**
+     * FECHADA -> ABERTA. Conta de MEMBRO pode ser reaberta com pagamento parcial: o valor pago
+     * fica registrado e o restante continua como saldo da conta. Conta avulsa so sem pagamentos.
+     */
     public void reabrir() {
         if (status != StatusConta.FECHADA) {
             throw new BusinessException("Só é possível reabrir uma conta fechada (status atual: " + status + ").");
         }
-        if (!pagamentos.isEmpty()) {
-            throw new BusinessException("A conta já possui pagamentos. Estorne-os antes de reabrir.");
+        if (!pagamentos.isEmpty() && tipo != TipoConta.MEMBRO) {
+            throw new BusinessException("A conta já possui pagamentos. Estorne-os antes de reabrir "
+                    + "(somente contas de membro podem ser reabertas com pagamento parcial).");
         }
         this.status = StatusConta.ABERTA;
         this.dataFechamento = null;
+    }
+
+    /** O total consumido nunca pode ficar abaixo do que ja foi pago (ex.: remover item de conta reaberta). */
+    public void exigirTotalCobrePagamentos() {
+        if (totalVenda().compareTo(totalPago()) < 0) {
+            java.math.RoundingMode r = java.math.RoundingMode.HALF_EVEN;
+            throw new BusinessException("Não é possível remover: a conta já tem R$ " + totalPago().setScale(2, r).toPlainString()
+                    + " pagos e o total ficaria em R$ " + totalVenda().setScale(2, r).toPlainString()
+                    + ". Estorne o pagamento antes, se necessário.");
+        }
     }
 
     public Pagamento registrarPagamento(BigDecimal valor, MetodoPagamento metodo) {
@@ -115,12 +133,12 @@ public class Conta {
         return p;
     }
 
+    /** Estorno: conta paga volta a FECHADA; conta reaberta (membro) continua ABERTA. */
     public void estornarPagamento(Pagamento p) {
-        if (status == StatusConta.ABERTA) {
-            throw new BusinessException("Conta aberta não possui pagamentos a estornar.");
-        }
         pagamentos.remove(p);
-        this.status = StatusConta.FECHADA;
+        if (status != StatusConta.ABERTA) {
+            this.status = StatusConta.FECHADA;
+        }
     }
 
     public BigDecimal totalPago() {

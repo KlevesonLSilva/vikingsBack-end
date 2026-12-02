@@ -58,7 +58,10 @@ Carregar a entidade do insumo antes do `FOR UPDATE` deixa estado desatualizado n
 - **Fotografia de preço**: `ItemPedido` grava preço e custo **unitários** no momento da venda. Custo = Σ(ficha × custo
   do lote mais recente, `estoque/CustoService`) ou `custoFixo` para doses. Itens com a mesma fotografia são agrupados.
 - **Remoção de item**: `devolverAoEstoque=true` estorna; `false` registra `PerdaEstoque` (entra no DRE).
-- **Conta**: ABERTA → `fechar` → FECHADA → pagamentos (parciais, nunca acima do saldo) → PAGA. Reabrir só sem pagamentos.
+- **Conta**: ABERTA → `fechar` → FECHADA → pagamentos (parciais, nunca acima do saldo) → PAGA. As regras de transição
+  ficam na entidade `Conta`: avulsa reabre só sem pagamentos; **MEMBRO reabre com pagamento parcial** (fica ABERTA com
+  pagamentos, saldo = total − pago); `exigirTotalCobrePagamentos` impede remoção que deixe o total abaixo do pago;
+  `fechar` com saldo zero vira PAGA.
 - **Venda direta** (`ContaService.vendaDireta`, `POST /api/contas/venda-direta`): cria, lança, fecha e recebe numa
   transação. Como envolve vários produtos, bloqueia **antes** todos os insumos envolvidos em ordem de id e só depois
   chama `lancarItem` (o mesmo método usado por `adicionarItem`).

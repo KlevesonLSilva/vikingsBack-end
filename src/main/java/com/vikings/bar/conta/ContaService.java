@@ -274,6 +274,8 @@ public class ContaService {
         } else {
             item.subtrairQuantidade(qtdRemover);
         }
+        // Conta de membro reaberta com pagamento parcial: o total nao pode ficar abaixo do ja pago
+        conta.exigirTotalCobrePagamentos();
         contaRepository.flush();
 
         log.info("{} conta={} item={} produto={} qtd={} custoUnit={} por '{}'",
