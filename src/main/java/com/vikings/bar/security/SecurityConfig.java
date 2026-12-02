@@ -71,10 +71,17 @@ public class SecurityConfig {
                     .requestMatchers("/api/contas/*/pagamentos/**").hasAnyRole(ADMIN, GERENTE, CAIXA)
                     .requestMatchers("/api/contas/*/fechar").hasAnyRole(ADMIN, GERENTE, CAIXA)
 
-                    // Ajustes manuais de estoque (Fase 2): leitura liberada, escrita restrita
+                    // Estoque: leitura de insumos liberada; cadastro, compras e ajustes manuais restritos
                     .requestMatchers(HttpMethod.GET, "/api/insumos/**").authenticated()
                     .requestMatchers("/api/insumos/**", "/api/lotes-compra/**", "/api/estoque/**")
                         .hasAnyRole(ADMIN, GERENTE)
+
+                    // Produtos/ficha tecnica: leitura liberada (custos ocultos p/ nao gestores), escrita restrita
+                    .requestMatchers(HttpMethod.GET, "/api/produtos/**").authenticated()
+                    .requestMatchers("/api/produtos/**").hasAnyRole(ADMIN, GERENTE)
+
+                    // Clientes: qualquer autenticado cadastra/edita; exclusao restrita
+                    .requestMatchers(HttpMethod.DELETE, "/api/clientes/**").hasAnyRole(ADMIN, GERENTE)
 
                     .anyRequest().authenticated())
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);

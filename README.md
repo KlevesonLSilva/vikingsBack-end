@@ -41,6 +41,24 @@ Usam H2 em memória (perfil `test`); não precisam de PostgreSQL.
 | GET | `/api/auth/me` | autenticado |
 | GET/POST/PUT/DELETE | `/api/usuarios/**` | ADMIN |
 
+## Endpoints (Fase 2)
+| Método | Rota | Acesso |
+|---|---|---|
+| GET/POST/PUT | `/api/clientes/**` | autenticado |
+| DELETE | `/api/clientes/{id}` | ADMIN, GERENTE |
+| GET | `/api/insumos/**` | autenticado |
+| POST/PUT/DELETE | `/api/insumos/**` | ADMIN, GERENTE |
+| POST | `/api/insumos/{id}/ajuste` — ajuste manual `{novaQuantidade, motivo}` | ADMIN, GERENTE |
+| GET/POST/DELETE | `/api/lotes-compra` (`?insumoId=`) | ADMIN, GERENTE |
+| GET | `/api/produtos`, `/api/produtos/{id}`, `/api/produtos/categorias` | autenticado (custos só para ADMIN/GERENTE) |
+| POST/PUT/DELETE | `/api/produtos/**` — produto + ficha técnica no mesmo corpo | ADMIN, GERENTE |
+
+Regras:
+- Registrar lote **soma** ao estoque do insumo; excluir lote **subtrai** (recusado se já consumido). Linha do insumo bloqueada (`SELECT ... FOR UPDATE`).
+- Custo unitário vigente de um insumo = `custoUnitario` do **lote mais recente** (`CustoService`).
+- Custo estimado do produto = Σ (quantidade na ficha × custo vigente do insumo).
+- `INSUMO_ESTOQUE.estoque_minimo` é um complemento ao DER para alertas de estoque baixo.
+
 Erros sempre retornam o formato `ApiError` (`timestamp, status, erro, mensagem, caminho, campos`).
 
 ## Regras de acesso já reservadas para as próximas fases

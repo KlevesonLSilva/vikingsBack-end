@@ -1,0 +1,113 @@
+package com.vikings.bar.estoque;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.vikings.bar.common.exception.BusinessException;
+import com.vikings.bar.common.exception.ResourceNotFoundException;
+import com.vikings.bar.estoque.EstoqueDtos.AjusteEstoqueRequest;
+import com.vikings.bar.estoque.EstoqueDtos.InsumoRequest;
+import com.vikings.bar.estoque.EstoqueDtos.InsumoResponse;
+import com.vikings.bar.produto.FichaTecnicaRepository;
+
+@Service
+public class InsumoService {
+
+    private static final Logger log = LoggerFactory.getLogger(InsumoService.class);
+
+    private final InsumoEstoqueRepository repository;
+    private final LoteCompraRepository loteRepository;
+    private final FichaTecnicaRepository fichaRepository;
+    private final CustoService custoService;
+
+    public InsumoService(InsumoEstoqueRepository repository, LoteCompraRepository loteRepository,
+            FichaTecnicaRepository fichaRepository, CustoService custoService) {
+        this.repository = repository;
+        this.loteRepository = loteRepository;
+        this.fichaRepository = fichaRepository;
+        this.custoService = custoService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<InsumoResponse> listar() {
+        List<InsumoEstoque> insumos = repository.findAllByOrderByNomeAsc();
+        Map<Long, BigDecimal> custos = custoService.custosUnitariosAtuais(
+                insumos.stream().map(InsumoEstoque::getId).toList());
+        return insumos.stream().map(i -> InsumoResponse.from(i, custos.get(i.getId()))).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public InsumoResponse buscar(Long id) {
+        return toResponse(buscarEntidade(id));
+    }
+
+    @Transactional
+    public InsumoResponse criar(InsumoRequest req) {
+        String nome = req.nome().trim();
+        if (repository.existsByNomeIgnoreCase(nome)) {
+            throw new BusinessException("Já existe um insumo chamado '" + nome + "'.");
+        }
+        InsumoEstoque i = new InsumoEstoque(nome, req.unidadeMedida(), zeroSeNulo(req.estoqueMinimo()));
+        return toResponse(repository.save(i));
+    }
+
+    @Transactional
+    public InsumoResponse atualizar(Long id, InsumoRequest req) {
+        InsumoEstoque i = buscarEntidade(id);
+        String nome = req.nome().trim();
+        if (repository.existsByNomeIgnoreCaseAndIdNot(nome, id)) {
+            throw new BusinessException("Já existe um insumo chamado '" + nome + "'.");
+        }
+        if (i.getUnidadeMedida() != req.unidadeMedida() && loteRepository.existsByInsumoId(id)) {
+            throw new BusinessException("Não é possível mudar a unidade de medida de um insumo que já possui compras.");
+        }
+        i.setNome(nome);
+        i.setUnidadeMedida(req.unidadeMedida());
+        i.setEstoqueMinimo(zeroSeNulo(req.estoqueMinimo()));
+        return toResponse(i);
+    }
+
+    @Transactional
+    public void excluir(Long id) {
+        InsumoEstoque i = buscarEntidade(id);
+        if (fichaRepository.existsByInsumoId(id)) {
+            throw new BusinessException("Insumo em uso na ficha técnica de algum produto.");
+        }
+        if (loteRepository.existsByInsumoId(id)) {
+            throw new BusinessException("Insumo possui lotes de compra registrados e não pode ser excluído.");
+        }
+        repository.delete(i);
+        repository.flush();
+    }
+
+    /** Ajuste manual de estoque (restrito a ADMIN/GERENTE). */
+    @Transactional
+    public InsumoResponse ajustar(Long id, AjusteEstoqueRequest req, String usuario) {
+        InsumoEstoque i = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Insumo não encontrado: id " + id));
+        BigDecimal anterior = i.getQuantidadeAtual();
+        i.setQuantidadeAtual(req.novaQuantidade());
+        log.info("AJUSTE_ESTOQUE insumo={} '{}' de {} para {} por '{}' motivo='{}'",
+                i.getId(), i.getNome(), anterior, req.novaQuantidade(), usuario, req.motivo());
+        return toResponse(i);
+    }
+
+    private InsumoResponse toResponse(InsumoEstoque i) {
+        return InsumoResponse.from(i, custoService.custosUnitariosAtuais(List.of(i.getId())).get(i.getId()));
+    }
+
+    private InsumoEstoque buscarEntidade(Long id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Insumo não encontrado: id " + id));
+    }
+
+    private static BigDecimal zeroSeNulo(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+}
