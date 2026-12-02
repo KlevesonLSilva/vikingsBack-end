@@ -1,0 +1,32 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: vikings-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/vikings_bar}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: America/Sao_Paulo
+
+app:
+  security:
+    jwt:
+      # Chave Base64 com no minimo 256 bits. TROQUE em producao via variavel JWT_SECRET.
+      secret: ${JWT_SECRET:dmlraW5ncy1iYXItc2VjcmV0LWtleS1kZXYtYXBlbmFzLXRyb3F1ZS1lbS1wcm9kdWNhby0yMDI2}
+      expiration-minutes: ${JWT_EXPIRATION_MINUTES:720}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:4200}
+  admin-inicial:
+    login: ${ADMIN_LOGIN:admin}
+    senha: ${ADMIN_SENHA:admin123}
+    nome: Administrador
