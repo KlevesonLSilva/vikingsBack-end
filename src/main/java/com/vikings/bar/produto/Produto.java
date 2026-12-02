@@ -37,6 +37,13 @@ public class Produto {
     @OneToMany(mappedBy = "produto", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<FichaTecnica> fichaTecnica = new ArrayList<>();
 
+    /**
+     * Custo unitario informado manualmente para itens SEM ficha tecnica (ex.: dose, venda livre).
+     * Usado na fotografia de custo da venda; null = custo zero. Complemento ao DER.
+     */
+    @Column(name = "custo_fixo", precision = 12, scale = 4)
+    private BigDecimal custoFixo;
+
     protected Produto() {
     }
 
@@ -69,4 +76,6 @@ public class Produto {
     public BigDecimal getPrecoVendaAtual() { return precoVendaAtual; }
     public void setPrecoVendaAtual(BigDecimal precoVendaAtual) { this.precoVendaAtual = precoVendaAtual; }
     public List<FichaTecnica> getFichaTecnica() { return fichaTecnica; }
+    public BigDecimal getCustoFixo() { return custoFixo; }
+    public void setCustoFixo(BigDecimal custoFixo) { this.custoFixo = custoFixo; }
 }

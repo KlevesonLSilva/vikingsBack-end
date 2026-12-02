@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.vikings.bar.estoque.EstoqueDtos.AjusteEstoqueRequest;
 import com.vikings.bar.estoque.EstoqueDtos.InsumoRequest;
 import com.vikings.bar.estoque.EstoqueDtos.InsumoResponse;
+import com.vikings.bar.security.SecurityUtils;
 
 import jakarta.validation.Valid;
 
@@ -31,14 +32,15 @@ public class InsumoController {
         this.service = service;
     }
 
+    /** Todos os perfis consultam o estoque; o custo so aparece para ADMIN/GERENTE. */
     @GetMapping
-    public List<InsumoResponse> listar() {
-        return service.listar();
+    public List<InsumoResponse> listar(Authentication auth) {
+        return service.listar(SecurityUtils.isGestor(auth));
     }
 
     @GetMapping("/{id}")
-    public InsumoResponse buscar(@PathVariable Long id) {
-        return service.buscar(id);
+    public InsumoResponse buscar(@PathVariable Long id, Authentication auth) {
+        return service.buscar(id, SecurityUtils.isGestor(auth));
     }
 
     @PostMapping

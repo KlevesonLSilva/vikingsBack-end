@@ -58,6 +58,9 @@ Regras:
 - Custo unitário vigente de um insumo = `custoUnitario` do **lote mais recente** (`CustoService`).
 - Custo estimado do produto = Σ (quantidade na ficha × custo vigente do insumo).
 - `INSUMO_ESTOQUE.estoque_minimo` é um complemento ao DER para alertas de estoque baixo.
+- `ProdutoResponse.disponivel`: unidades que o estoque atual permite vender (menor `quantidadeAtual / quantidadeUsada`
+  entre os insumos da ficha); `null` = produto **sem ficha técnica**, que não baixa estoque nem é bloqueado.
+- `InsumoResponse.produtosQueUsam` lista os produtos que consomem o insumo; o custo do insumo só é exibido para ADMIN/GERENTE.
 
 ## Endpoints (Fase 3 — Contas)
 Todos exigem autenticação; custos (`custoUnitario`, `totalCusto`) só aparecem para ADMIN/GERENTE.
@@ -110,6 +113,26 @@ Critérios:
 - **Perdas:** `perda_estoque` pela `data_registro` (custo da fotografia).
 - **Lucro bruto** = receita − CMV − perdas.
 - **Recebimentos (caixa):** pagamentos pela `data_pagamento`.
+
+## Cadastro simplificado de itens (`/api/itens`)
+Fachada usada pelo frontend: o usuário cadastra apenas **itens** (o que se vende); o backend mantém o DER por baixo.
+
+| Tipo | Comportamento | Estrutura gerada |
+|---|---|---|
+| `UNIDADE` | Controla estoque: compra soma, venda baixa 1 un, trava ao zerar, alerta no mínimo | PRODUTO + INSUMO_ESTOQUE (mesmo nome, UN) + FICHA_TECNICA 1:1 |
+| `DOSE` | Venda livre: sem quantidade, sempre vendável; `custoDose` opcional para o DRE | PRODUTO sem ficha (`produto.custo_fixo`) |
+
+| Método | Rota | Acesso |
+|---|---|---|
+| GET | `/api/itens`, `/api/itens/{id}`, `/api/itens/categorias` | autenticado (custo só para gestores) |
+| POST/PUT/DELETE | `/api/itens/**` `{nome, categoria?, precoVenda, tipo, estoqueMinimo?, custoDose?}` | ADMIN, GERENTE |
+| POST | `/api/itens/compras` `{itemId? \| nome, quantidade, custoUnitario, precoVenda?, categoria?, estoqueMinimo?}` | ADMIN, GERENTE |
+
+- Compra com `nome` inexistente **cadastra o item** (UNIDADE) automaticamente — `precoVenda` obrigatório nesse caso; nome existente (sem diferenciar maiúsculas) soma no item.
+- Compra de item `DOSE` é recusada (não controla estoque).
+- Salvar um item `UNIDADE` normaliza a ficha para 1 un por venda.
+- Excluir item sem vendas remove também seu estoque e histórico de compras; com vendas, é recusado.
+- `PRODUTO.custo_fixo` é complemento ao DER (custo de itens sem ficha).
 
 Erros sempre retornam o formato `ApiError` (`timestamp, status, erro, mensagem, caminho, campos`).
 

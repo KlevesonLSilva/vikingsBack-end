@@ -17,6 +17,8 @@ public interface InsumoEstoqueRepository extends JpaRepository<InsumoEstoque, Lo
 
     boolean existsByNomeIgnoreCase(String nome);
 
+    Optional<InsumoEstoque> findByNomeIgnoreCase(String nome);
+
     boolean existsByNomeIgnoreCaseAndIdNot(String nome, Long id);
 
     /** Bloqueia a linha (SELECT ... FOR UPDATE) para alteracoes concorrentes de estoque. */

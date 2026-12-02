@@ -28,7 +28,9 @@ public final class ProdutoDtos {
             @NotBlank @Size(max = 120) String nome,
             @NotBlank @Size(max = 60) String categoria,
             @NotNull @PositiveOrZero @Digits(integer = 10, fraction = 2) BigDecimal precoVendaAtual,
-            @Valid List<FichaItemRequest> fichaTecnica) {
+            @Valid List<FichaItemRequest> fichaTecnica,
+            /** Opcional: custo unitario para produtos sem ficha (ex.: dose). */
+            @PositiveOrZero @Digits(integer = 8, fraction = 4) BigDecimal custoFixo) {
     }
 
     public record FichaItemResponse(
@@ -51,6 +53,11 @@ public final class ProdutoDtos {
             /** (preco - custo) / preco * 100. Apenas ADMIN/GERENTE. */
             BigDecimal margemPercentual,
             /** true se algum insumo da ficha ainda nao tem lote de compra (custo incompleto). */
-            Boolean custoIncompleto) {
+            Boolean custoIncompleto,
+            /**
+             * Unidades que o estoque atual permite vender (menor valor entre os insumos da ficha).
+             * null = produto sem ficha tecnica (nao controla estoque).
+             */
+            Long disponivel) {
     }
 }

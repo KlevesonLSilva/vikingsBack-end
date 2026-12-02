@@ -76,6 +76,10 @@ public class SecurityConfig {
                     .requestMatchers("/api/insumos/**", "/api/lotes-compra/**", "/api/estoque/**")
                         .hasAnyRole(ADMIN, GERENTE)
 
+                    // Itens (cadastro simplificado + compras): leitura liberada, escrita restrita
+                    .requestMatchers(HttpMethod.GET, "/api/itens/**").authenticated()
+                    .requestMatchers("/api/itens/**").hasAnyRole(ADMIN, GERENTE)
+
                     // Produtos/ficha tecnica: leitura liberada (custos ocultos p/ nao gestores), escrita restrita
                     .requestMatchers(HttpMethod.GET, "/api/produtos/**").authenticated()
                     .requestMatchers("/api/produtos/**").hasAnyRole(ADMIN, GERENTE)

@@ -158,7 +158,7 @@ public class ContaService {
 
         // 2) Fotografia de preco e custo unitarios
         BigDecimal valorVenda = produto.getPrecoVendaAtual();
-        BigDecimal valorCusto = custoUnitario(consumo);
+        BigDecimal valorCusto = custoUnitario(produto, consumo);
 
         // 3) Lanca (ou agrupa) o item
         Optional<ItemPedido> mesmo = conta.getItens().stream()
@@ -285,10 +285,14 @@ public class ContaService {
         return mapa;
     }
 
-    /** Custo unitario = Σ (quantidade na ficha x custo do lote mais recente do insumo). */
-    private BigDecimal custoUnitario(List<ConsumoFicha> consumo) {
+    /**
+     * Custo unitario = Σ (quantidade na ficha x custo do lote mais recente do insumo).
+     * Produto sem ficha (dose / venda livre): custo informado no cadastro (custoFixo) ou zero.
+     */
+    private BigDecimal custoUnitario(Produto produto, List<ConsumoFicha> consumo) {
         if (consumo.isEmpty()) {
-            return BigDecimal.ZERO.setScale(4);
+            BigDecimal fixo = produto.getCustoFixo();
+            return (fixo == null ? BigDecimal.ZERO : fixo).setScale(4, RoundingMode.HALF_EVEN);
         }
         Map<Long, BigDecimal> custos = custoService.custosUnitariosAtuais(
                 consumo.stream().map(ConsumoFicha::insumoId).toList());

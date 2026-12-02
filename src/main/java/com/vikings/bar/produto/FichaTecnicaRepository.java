@@ -10,6 +10,8 @@ public interface FichaTecnicaRepository extends JpaRepository<FichaTecnica, Fich
 
     boolean existsByInsumoId(Long insumoId);
 
+    long countByInsumoId(Long insumoId);
+
     /**
      * Consumo por unidade do produto, sem carregar as entidades de insumo
      * (elas serao carregadas ja bloqueadas, com valores frescos, pelo ContaService).

@@ -34,11 +34,12 @@ public class InsumoService {
         this.custoService = custoService;
     }
 
+    /** incluirCusto=false (perfis nao gestores): o custo unitario vem nulo, como nos produtos. */
     @Transactional(readOnly = true)
-    public List<InsumoResponse> listar() {
+    public List<InsumoResponse> listar(boolean incluirCusto) {
         List<InsumoEstoque> insumos = repository.findAllByOrderByNomeAsc();
         List<Long> ids = insumos.stream().map(InsumoEstoque::getId).toList();
-        Map<Long, BigDecimal> custos = custoService.custosUnitariosAtuais(ids);
+        Map<Long, BigDecimal> custos = incluirCusto ? custoService.custosUnitariosAtuais(ids) : Map.of();
         Map<Long, List<String>> produtos = produtosPorInsumo(ids);
         return insumos.stream()
                 .map(i -> InsumoResponse.from(i, custos.get(i.getId()), produtos.getOrDefault(i.getId(), List.of())))
@@ -46,8 +47,12 @@ public class InsumoService {
     }
 
     @Transactional(readOnly = true)
-    public InsumoResponse buscar(Long id) {
-        return toResponse(buscarEntidade(id));
+    public InsumoResponse buscar(Long id, boolean incluirCusto) {
+        InsumoEstoque i = buscarEntidade(id);
+        if (!incluirCusto) {
+            return InsumoResponse.from(i, null, produtosPorInsumo(List.of(id)).getOrDefault(id, List.of()));
+        }
+        return toResponse(i);
     }
 
     @Transactional

@@ -70,6 +70,7 @@ public class ProdutoService {
         }
         Map<InsumoEstoque, BigDecimal> ficha = resolverFicha(req.fichaTecnica());
         Produto p = repository.save(new Produto(nome, req.categoria().trim(), req.precoVendaAtual()));
+        p.setCustoFixo(req.custoFixo());
         p.definirFichaTecnica(ficha);
         repository.flush();
         return toResponse(p, true, custosDe(List.of(p)));
@@ -85,6 +86,7 @@ public class ProdutoService {
         p.setNome(nome);
         p.setCategoria(req.categoria().trim());
         p.setPrecoVendaAtual(req.precoVendaAtual());
+        p.setCustoFixo(req.custoFixo());
         p.definirFichaTecnica(resolverFicha(req.fichaTecnica()));
         repository.flush();
         return toResponse(p, true, custosDe(List.of(p)));
@@ -150,11 +152,18 @@ public class ProdutoService {
                         incluirCusto ? custos.get(f.getInsumo().getId()) : null))
                 .toList();
 
+        Long disponivel = disponivel(p);
+
         if (!incluirCusto) {
             return new ProdutoResponse(p.getId(), p.getNome(), p.getCategoria(), p.getPrecoVendaAtual(), itens,
-                    null, null, null);
+                    null, null, null, disponivel);
         }
 
+        if (p.getFichaTecnica().isEmpty()) {
+            // Sem ficha (dose / venda livre): custo informado manualmente, se houver
+            incompleto = p.getCustoFixo() == null;
+            custoTotal = p.getCustoFixo() == null ? BigDecimal.ZERO : p.getCustoFixo();
+        }
         for (FichaTecnica f : p.getFichaTecnica()) {
             BigDecimal custoUnit = custos.get(f.getInsumo().getId());
             if (custoUnit == null) {
@@ -172,6 +181,21 @@ public class ProdutoService {
                 : null;
 
         return new ProdutoResponse(p.getId(), p.getNome(), p.getCategoria(), p.getPrecoVendaAtual(), itens,
-                custoTotal, margem, incompleto || p.getFichaTecnica().isEmpty());
+                custoTotal, margem, incompleto, disponivel);
+    }
+
+    /**
+     * Quantas unidades o estoque atual permite vender: menor valor de
+     * floor(quantidadeAtual / quantidadeUsada) entre os insumos da ficha. null = sem ficha.
+     */
+    public static Long disponivel(Produto p) {
+        if (p.getFichaTecnica().isEmpty()) {
+            return null;
+        }
+        return p.getFichaTecnica().stream()
+                .map(f -> f.getInsumo().getQuantidadeAtual().max(BigDecimal.ZERO)
+                        .divide(f.getQuantidadeUsada(), 0, RoundingMode.FLOOR).longValue())
+                .min(Long::compare)
+                .orElse(0L);
     }
 }
