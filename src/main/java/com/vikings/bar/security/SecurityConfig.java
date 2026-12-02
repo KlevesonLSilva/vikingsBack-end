@@ -69,7 +69,7 @@ public class SecurityConfig {
                     // Fechamento de caixa e pagamentos (Fase 4)
                     .requestMatchers("/api/caixa/**").hasAnyRole(ADMIN, GERENTE, CAIXA)
                     .requestMatchers("/api/contas/*/pagamentos/**").hasAnyRole(ADMIN, GERENTE, CAIXA)
-                    .requestMatchers("/api/contas/*/fechar").hasAnyRole(ADMIN, GERENTE, CAIXA)
+                    .requestMatchers("/api/contas/*/fechar", "/api/contas/*/reabrir").hasAnyRole(ADMIN, GERENTE, CAIXA)
 
                     // Estoque: leitura de insumos liberada; cadastro, compras e ajustes manuais restritos
                     .requestMatchers(HttpMethod.GET, "/api/insumos/**").authenticated()

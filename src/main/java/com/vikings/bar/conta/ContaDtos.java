@@ -57,7 +57,20 @@ public final class ContaDtos {
             int quantidadeItens,
             BigDecimal totalVenda,
             /** Apenas ADMIN/GERENTE. */
-            BigDecimal totalCusto) {
+            BigDecimal totalCusto,
+            LocalDateTime dataFechamento,
+            List<PagamentoResponse> pagamentos,
+            BigDecimal totalPago,
+            BigDecimal saldoRestante) {
+    }
+
+    public record PagamentoRequest(
+            @NotNull @jakarta.validation.constraints.Positive
+            @jakarta.validation.constraints.Digits(integer = 10, fraction = 2) BigDecimal valorPago,
+            @NotNull MetodoPagamento metodo) {
+    }
+
+    public record PagamentoResponse(Long id, BigDecimal valorPago, MetodoPagamento metodo, LocalDateTime dataPagamento) {
     }
 
     /**

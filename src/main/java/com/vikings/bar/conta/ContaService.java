@@ -23,6 +23,8 @@ import com.vikings.bar.conta.ContaDtos.AlertaEstoque;
 import com.vikings.bar.conta.ContaDtos.ContaResponse;
 import com.vikings.bar.conta.ContaDtos.ItemResponse;
 import com.vikings.bar.conta.ContaDtos.OperacaoContaResponse;
+import com.vikings.bar.conta.ContaDtos.PagamentoRequest;
+import com.vikings.bar.conta.ContaDtos.PagamentoResponse;
 import com.vikings.bar.estoque.CustoService;
 import com.vikings.bar.estoque.InsumoEstoque;
 import com.vikings.bar.estoque.InsumoEstoqueRepository;
@@ -225,6 +227,48 @@ public class ContaService {
         return new OperacaoContaResponse(toResponse(conta, gestor), alertas(afetados));
     }
 
+    // ------------------------------------------------------------------ fechamento e pagamentos
+
+    /** Encerra o consumo (nao aceita mais itens). Conta de valor zero ja fica PAGA. */
+    @Transactional
+    public ContaResponse fechar(Long contaId, String login, boolean gestor) {
+        Conta conta = contaRepository.findByIdForUpdate(contaId).orElseThrow(() -> naoEncontrada(contaId));
+        conta.fechar();
+        log.info("CONTA_FECHADA id={} total={} por '{}'", contaId, conta.totalVenda(), login);
+        return toResponse(conta, gestor);
+    }
+
+    @Transactional
+    public ContaResponse reabrir(Long contaId, String login, boolean gestor) {
+        Conta conta = contaRepository.findByIdForUpdate(contaId).orElseThrow(() -> naoEncontrada(contaId));
+        conta.reabrir();
+        log.info("CONTA_REABERTA id={} por '{}'", contaId, login);
+        return toResponse(conta, gestor);
+    }
+
+    /** Pagamento total ou parcial; quitado o saldo, a conta vira PAGA. Conta bloqueada contra pagamento duplo. */
+    @Transactional
+    public ContaResponse registrarPagamento(Long contaId, PagamentoRequest req, String login, boolean gestor) {
+        Conta conta = contaRepository.findByIdForUpdate(contaId).orElseThrow(() -> naoEncontrada(contaId));
+        conta.registrarPagamento(req.valorPago().setScale(2, RoundingMode.HALF_EVEN), req.metodo());
+        contaRepository.flush();
+        log.info("PAGAMENTO conta={} valor={} metodo={} restante={} por '{}'",
+                contaId, req.valorPago(), req.metodo(), conta.saldoRestante(), login);
+        return toResponse(conta, gestor);
+    }
+
+    @Transactional
+    public ContaResponse estornarPagamento(Long contaId, Long pagamentoId, String login, boolean gestor) {
+        Conta conta = contaRepository.findByIdForUpdate(contaId).orElseThrow(() -> naoEncontrada(contaId));
+        Pagamento p = conta.getPagamentos().stream().filter(x -> x.getId().equals(pagamentoId)).findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Pagamento " + pagamentoId + " não encontrado na conta #" + contaId + "."));
+        conta.estornarPagamento(p);
+        log.warn("PAGAMENTO_ESTORNADO conta={} pagamento={} valor={} metodo={} por '{}'",
+                contaId, pagamentoId, p.getValorPago(), p.getMetodo(), login);
+        return toResponse(conta, gestor);
+    }
+
     // ------------------------------------------------------------------ auxiliares
 
     /** Bloqueia (FOR UPDATE, em ordem de id) os insumos da ficha e valida que todos existem. */
@@ -282,6 +326,9 @@ public class ContaService {
                         gestor ? i.subtotalCusto().setScale(2, RoundingMode.HALF_EVEN) : null))
                 .toList();
         ClienteMembro cli = c.getCliente();
+        List<PagamentoResponse> pagamentos = c.getPagamentos().stream()
+                .map(p -> new PagamentoResponse(p.getId(), p.getValorPago(), p.getMetodo(), p.getDataPagamento()))
+                .toList();
         return new ContaResponse(
                 c.getId(), c.getTipo(), c.getStatus(), c.getIdentificacaoMesa(), c.getDataAbertura(),
                 cli == null ? null : cli.getId(), cli == null ? null : cli.getNome(),
@@ -289,7 +336,11 @@ public class ContaService {
                 itens,
                 c.getItens().stream().mapToInt(ItemPedido::getQuantidade).sum(),
                 c.totalVenda().setScale(2, RoundingMode.HALF_EVEN),
-                gestor ? c.totalCusto().setScale(2, RoundingMode.HALF_EVEN) : null);
+                gestor ? c.totalCusto().setScale(2, RoundingMode.HALF_EVEN) : null,
+                c.getDataFechamento(),
+                pagamentos,
+                c.totalPago().setScale(2, RoundingMode.HALF_EVEN),
+                c.saldoRestante());
     }
 
     private static ResourceNotFoundException naoEncontrada(Long id) {

@@ -37,9 +37,12 @@ public class InsumoService {
     @Transactional(readOnly = true)
     public List<InsumoResponse> listar() {
         List<InsumoEstoque> insumos = repository.findAllByOrderByNomeAsc();
-        Map<Long, BigDecimal> custos = custoService.custosUnitariosAtuais(
-                insumos.stream().map(InsumoEstoque::getId).toList());
-        return insumos.stream().map(i -> InsumoResponse.from(i, custos.get(i.getId()))).toList();
+        List<Long> ids = insumos.stream().map(InsumoEstoque::getId).toList();
+        Map<Long, BigDecimal> custos = custoService.custosUnitariosAtuais(ids);
+        Map<Long, List<String>> produtos = produtosPorInsumo(ids);
+        return insumos.stream()
+                .map(i -> InsumoResponse.from(i, custos.get(i.getId()), produtos.getOrDefault(i.getId(), List.of())))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -64,8 +67,12 @@ public class InsumoService {
         if (repository.existsByNomeIgnoreCaseAndIdNot(nome, id)) {
             throw new BusinessException("Já existe um insumo chamado '" + nome + "'.");
         }
-        if (i.getUnidadeMedida() != req.unidadeMedida() && loteRepository.existsByInsumoId(id)) {
-            throw new BusinessException("Não é possível mudar a unidade de medida de um insumo que já possui compras.");
+        if (i.getUnidadeMedida() != req.unidadeMedida()) {
+            // Correcao de cadastro: os numeros ja registrados (estoque, lotes, fichas) passam a ser
+            // lidos na nova unidade. A tela confirma isso com o usuario antes de enviar.
+            log.warn("UNIDADE_ALTERADA insumo={} '{}' de {} para {} (estoque={}, produtos={})", i.getId(), i.getNome(),
+                    i.getUnidadeMedida(), req.unidadeMedida(), i.getQuantidadeAtual(),
+                    produtosPorInsumo(List.of(id)).getOrDefault(id, List.of()));
         }
         i.setNome(nome);
         i.setUnidadeMedida(req.unidadeMedida());
@@ -99,7 +106,19 @@ public class InsumoService {
     }
 
     private InsumoResponse toResponse(InsumoEstoque i) {
-        return InsumoResponse.from(i, custoService.custosUnitariosAtuais(List.of(i.getId())).get(i.getId()));
+        return InsumoResponse.from(i, custoService.custosUnitariosAtuais(List.of(i.getId())).get(i.getId()),
+                produtosPorInsumo(List.of(i.getId())).getOrDefault(i.getId(), List.of()));
+    }
+
+    private Map<Long, List<String>> produtosPorInsumo(List<Long> insumoIds) {
+        if (insumoIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<String>> mapa = new java.util.HashMap<>();
+        for (Object[] row : fichaRepository.findProdutosPorInsumo(insumoIds)) {
+            mapa.computeIfAbsent((Long) row[0], k -> new java.util.ArrayList<>()).add((String) row[1]);
+        }
+        return mapa;
     }
 
     private InsumoEstoque buscarEntidade(Long id) {

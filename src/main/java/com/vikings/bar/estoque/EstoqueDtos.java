@@ -31,11 +31,13 @@ public final class EstoqueDtos {
             BigDecimal estoqueMinimo,
             boolean abaixoDoMinimo,
             /** Custo do lote mais recente; null se ainda nao houve compra. */
-            BigDecimal custoUnitarioAtual) {
+            BigDecimal custoUnitarioAtual,
+            /** Nomes dos produtos cuja ficha tecnica usa este insumo. */
+            java.util.List<String> produtosQueUsam) {
 
-        static InsumoResponse from(InsumoEstoque i, BigDecimal custo) {
+        static InsumoResponse from(InsumoEstoque i, BigDecimal custo, java.util.List<String> produtos) {
             return new InsumoResponse(i.getId(), i.getNome(), i.getUnidadeMedida(), i.getQuantidadeAtual(),
-                    i.getEstoqueMinimo(), i.abaixoDoMinimo(), custo);
+                    i.getEstoqueMinimo(), i.abaixoDoMinimo(), custo, produtos);
         }
     }
 

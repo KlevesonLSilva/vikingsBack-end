@@ -82,6 +82,20 @@ Regras:
 - Conta com perda registrada não pode ser cancelada (só fechada), preservando o histórico.
 - Produto com vendas e cliente com contas não podem ser excluídos.
 
+## Endpoints (Fase 4 — Fechamento e pagamentos)
+| Método | Rota | Acesso |
+|---|---|---|
+| POST | `/api/contas/{id}/fechar` | ADMIN, GERENTE, CAIXA |
+| POST | `/api/contas/{id}/reabrir` (só sem pagamentos) | ADMIN, GERENTE, CAIXA |
+| POST | `/api/contas/{id}/pagamentos` `{valorPago, metodo: PIX\|CARTAO\|DINHEIRO}` | ADMIN, GERENTE, CAIXA |
+| DELETE | `/api/contas/{id}/pagamentos/{pagamentoId}` (estorno) | ADMIN, GERENTE |
+
+Regras:
+- ABERTA → (fechar) → FECHADA → (pagamentos até zerar o saldo) → PAGA. Conta sem valor fecha direto como PAGA.
+- Pagamentos só com a conta FECHADA; aceita parciais (divisão); a soma nunca ultrapassa o total. Troco de dinheiro é calculado na tela (registra-se o valor da conta).
+- `CONTA.data_fechamento` é complemento ao DER (período do DRE). `ContaResponse` traz `pagamentos`, `totalPago` e `saldoRestante`.
+- Insumo: a **unidade de medida pode ser corrigida** mesmo com compras; os números registrados passam a valer na nova unidade (a tela confirma e lista os produtos afetados em `produtosQueUsam`).
+
 Erros sempre retornam o formato `ApiError` (`timestamp, status, erro, mensagem, caminho, campos`).
 
 ## Regras de acesso já reservadas para as próximas fases

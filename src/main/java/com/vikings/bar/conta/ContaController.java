@@ -18,6 +18,8 @@ import com.vikings.bar.conta.ContaDtos.AbrirContaRequest;
 import com.vikings.bar.conta.ContaDtos.AdicionarItemRequest;
 import com.vikings.bar.conta.ContaDtos.ContaResponse;
 import com.vikings.bar.conta.ContaDtos.OperacaoContaResponse;
+import com.vikings.bar.conta.ContaDtos.PagamentoRequest;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.vikings.bar.security.SecurityUtils;
 
 import jakarta.validation.Valid;
@@ -61,6 +63,31 @@ public class ContaController {
     public OperacaoContaResponse adicionarItem(@PathVariable Long id, @Valid @RequestBody AdicionarItemRequest req,
             Authentication auth) {
         return service.adicionarItem(id, req, SecurityUtils.isGestor(auth));
+    }
+
+    // ---- Fechamento e pagamentos: ADMIN, GERENTE, CAIXA (SecurityConfig) ----
+
+    @PostMapping("/{id}/fechar")
+    public ContaResponse fechar(@PathVariable Long id, Authentication auth) {
+        return service.fechar(id, auth.getName(), SecurityUtils.isGestor(auth));
+    }
+
+    @PostMapping("/{id}/reabrir")
+    public ContaResponse reabrir(@PathVariable Long id, Authentication auth) {
+        return service.reabrir(id, auth.getName(), SecurityUtils.isGestor(auth));
+    }
+
+    @PostMapping("/{id}/pagamentos")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ContaResponse pagar(@PathVariable Long id, @Valid @RequestBody PagamentoRequest req, Authentication auth) {
+        return service.registrarPagamento(id, req, auth.getName(), SecurityUtils.isGestor(auth));
+    }
+
+    /** Estorno de pagamento: somente ADMIN/GERENTE. */
+    @DeleteMapping("/{id}/pagamentos/{pagamentoId}")
+    @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
+    public ContaResponse estornarPagamento(@PathVariable Long id, @PathVariable Long pagamentoId, Authentication auth) {
+        return service.estornarPagamento(id, pagamentoId, auth.getName(), true);
     }
 
     /**

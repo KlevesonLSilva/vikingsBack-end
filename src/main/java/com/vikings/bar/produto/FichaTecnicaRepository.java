@@ -20,4 +20,10 @@ public interface FichaTecnicaRepository extends JpaRepository<FichaTecnica, Fich
             """)
     List<ConsumoFicha> findConsumoPorProduto(@Param("produtoId") Long produtoId);
 
+    /** Pares [insumoId, nomeDoProduto] dos produtos que usam os insumos informados. */
+    @Query("""
+            select f.id.insumoId, p.nome from FichaTecnica f join f.produto p
+            where f.id.insumoId in :insumoIds order by p.nome
+            """)
+    List<Object[]> findProdutosPorInsumo(@Param("insumoIds") java.util.Collection<Long> insumoIds);
 }
